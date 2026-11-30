@@ -10,6 +10,8 @@ import { terminals, panes, spaces, run, theme, home, props, openOverlay, closeOv
 // Labels deligoez-pane writes before terminal.park: space, tab, near (a pane
 // beside it), name and cwd, all app ids.
 const PARKED = "deligoez.parked.";
+// A row's height, as the sidebar's space rows.
+const ROW = 32;
 
 // Live terminals put away in `space`. One Herdr has shown again since carries
 // herdr.space once more and is no longer away.
@@ -35,7 +37,7 @@ function iconOf(t, k) {
 // Two ways in: the list (popup, props { space }), or the bar over a peek of one
 // terminal (props { bar: true, terminal }), the top block of the window peek() opens.
 export default class Parked extends View {
-  init() { this.stopping = null; }
+  init() { this.stopping = null; this.hot = null; }
 
   close() { closeOverlay(props().overlay); }
 
@@ -83,21 +85,41 @@ export default class Parked extends View {
       .child(label);
   }
 
+  // An icon button as in the sidebar (space-agents' aside and fold buttons).
+  button(t, id, icon, tip, onClick, danger = false) {
+    return div().id(id).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+      .text_color(danger ? t.blocked : t.dim)
+      .hover(s => s.bg(t.hover).text_color(danger ? t.blocked : t.foreground))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); })
+      .child(svg(`mods/parked/${icon}.svg`).size(13));
+  }
+
+  // One terminal, drawn like a sidebar row: its program's icon, its name, the
+  // folder in dim to the right, and the buttons while the pointer is on it.
+  // A click on the row peeks; a stop waits for a second click, shown in red.
   row(t, k) {
     const name = nameOf(k);
-    const live = k.title && k.title !== name ? k.title : "";
     const where = folder(k.labels?.[`${PARKED}cwd`]);
     const sure = this.stopping === k.address;
-    return h_flex().id(`parked-${k.address}`).h(44).px(9).gap(9).rounded(7).items_center().flex_none()
-      .hover(s => s.bg(t.selected))
+    const hot = this.hot === k.address || sure;
+    return h_flex().id(`parked-${k.address}`).h(ROW).px(8).gap(9).rounded(7).items_center().flex_none()
+      .cursor_pointer()
+      .hover(s => s.bg(t.hover))
+      .on_hover((on, cx) => {
+        const next = on ? k.address : this.hot === k.address ? null : this.hot;
+        if (next !== this.hot) { this.hot = next; cx.notify(); }
+      })
       .on_click(() => this.peek(k))
-      .child(iconOf(t, k))
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().truncate().text_color(t.foreground).child(name))
-        .when(Boolean(live || where), el => el.child(div().truncate().text_size(11).text_color(t.dim).child([live, where].filter(Boolean).join(" · ")))))
-      .child(this.action(t, `peek-${k.address}`, "Peek", () => this.peek(k)))
-      .child(this.action(t, `back-${k.address}`, "Put back", () => this.putBack(k)))
-      .child(this.action(t, `stop-${k.address}`, sure ? "Stop it?" : "Stop", (cx) => this.stop(k, cx), true));
+      .child(h_flex().size(18).flex_none().items_center().justify_center().child(iconOf(t, k)))
+      .child(div().flex_initial().min_w(48).truncate().text_color(t.foreground).child(name))
+      .child(div().flex_auto().min_w(0).flex().justify_end().text_size(11.5).text_color(t.dim)
+        .when(!hot && Boolean(where), el => el.child(div().min_w(0).truncate().child(where))))
+      .when(hot, el => el
+        .child(this.button(t, `peek-${k.address}`, "eye", "Peek", () => this.peek(k)))
+        .child(this.button(t, `back-${k.address}`, "put-back", "Put back where it was", () => this.putBack(k)))
+        .child(this.button(t, `stop-${k.address}`, "stop", sure ? "Click again to stop it" : "Stop", (cx) => this.stop(k, cx), sure)));
   }
 
   // The peek window's top: what it is, then put back, put away, stop.
@@ -123,13 +145,18 @@ export default class Parked extends View {
     // Opened without a space (`mod.open parked`): the shown one.
     const list = parkedIn(props()?.space ?? spaces().find(s => s.active)?.id);
     // A popup is as tall as its content, so the list gets a height of its own
-    // (44 px a row, up to 8, then it scrolls): a flex_1 list there has none and
+    // (a row each, up to 8, then it scrolls): a flex_1 list there has none and
     // folded to nothing, rows and the empty line both gone.
-    const tall = Math.min(8, Math.max(1, list.length)) * 44;
-    return v_flex().id("parked").w_full().bg(t.popover).p(5).text_size(12.8)
-      .child(div().px(9).pt(4).pb(6).text_size(11).text_color(t.dim).child("Put away in this space, still running"))
+    const tall = Math.min(8, Math.max(1, list.length)) * ROW;
+    // The heading reads like the sidebar's "Aside (n)": icon, name, count.
+    const head = h_flex().h(28).flex_none().px(8).gap(9).items_center().text_size(11.5).text_color(t.dim)
+      .child(svg("mods/parked/parked.svg").size(13).flex_none())
+      .child(div().flex_1().child(`Put away (${list.length})`))
+      .child(div().flex_none().child("still running"));
+    return v_flex().id("parked").w_full().bg(t.popover).p(6).text_size(12.8)
+      .child(head)
       .child(v_flex().id("parked-list").h(tall).flex_none().overflow_y_scrollbar()
-        .when(list.length === 0, el => el.child(div().h(44).px(9).flex().items_center().text_color(t.dim).child("Nothing put away")))
+        .when(list.length === 0, el => el.child(div().h(ROW).px(8).flex().items_center().text_color(t.dim).child("Nothing put away in this space")))
         .children(list.map(k => this.row(t, k))));
   }
 }
