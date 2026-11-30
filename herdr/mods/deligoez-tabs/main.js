@@ -1,6 +1,12 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, run, openOverlay, theme, window, shared, layout, settings, checking } from "herdr";
+import { spaces, panes, terminals, focused, exec, run, openOverlay, theme, window, shared, layout, settings, checking } from "herdr";
+
+// Terminals put away in a space by deligoez-pane (labels it writes before
+// terminal.park). One shown again carries herdr.space once more. Same test as
+// the parked mod's list.
+const PARKED = "deligoez.parked.";
+const parkedIn = (space) => terminals().filter(k => k.state === "live" && k.labels?.[`${PARKED}space`] === space && !k.labels?.["herdr.space"]);
 
 // tp views (our tp-map, tp-board and tp-steps mods), offered when the focused
 // folder's repo has what each one draws: [mod, label, icon, true = needs only
@@ -194,6 +200,7 @@ export default class Tabs extends View {
     // A tp view opens as a pane right of the focused one, or is focused when this tab has it.
     const tp = this.tp.get(this.folder() ?? "");
     const tabId = shown[active]?.id;
+    const parked = space ? parkedIn(space.id) : [];
     const tpButton = ([mod, label, icon]) => {
       const there = panes().find(p => p.tab === tabId && p.mod === mod);
       return h_flex().id(`tp-${mod}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
@@ -212,6 +219,11 @@ export default class Tabs extends View {
         .children(shown.map(item)))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(Boolean(tp?.specs || tp?.epics), el => el.children(TP_VIEWS.filter(v => v[3] ? tp.epics : tp.specs).map(tpButton)))
+      // Put-away terminals of this space, with their count; shown only while there are some.
+      .when(parked.length > 0, el => el.child(h_flex().id("parked").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+        .text_size(12).bg(t.chrome).text_color(t.muted).hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
+        .on_click(() => openOverlay({ mod: "parked", kind: "popup", width: 400, height: Math.min(430, 42 + parked.length * 46), props: { space: space.id } }))
+        .child(svg("mods/parked/parked.svg").size(14)).child(String(parked.length))))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/deligoez-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
