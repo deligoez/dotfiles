@@ -6,7 +6,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, spaces, props, run, exec, theme, home, layout } from "herdr";
+import { panes, spaces, terminals, props, run, exec, theme, home, layout, checking } from "herdr";
 
 // Put away: the terminal keeps running without a pane, listed by the top bar's
 // put-away button (the `parked` mod), which brings it back. terminal.park drops
@@ -14,6 +14,7 @@ import { panes, spaces, props, run, exec, theme, home, layout } from "herdr";
 // again), so these say where it was: its space and tab, a pane beside it to
 // come back next to, and the name it had. App ids, `machine/` prefix and all.
 const PARKED = "deligoez.parked.";
+const PARKED_KEYS = ["space", "tab", "near", "name", "cwd"];
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -50,7 +51,25 @@ function folder(cwd) {
 }
 
 export default class Pane extends View {
-  init() { this.hovered = false; }
+  init(_props, cx) {
+    this.hovered = false;
+    if (!checking()) cx.timer.after(300, (cx) => this.cameBack(cx, true));
+  }
+
+  // A terminal put back from the parked list: a header is made with its pane,
+  // so this is where it's seen landing. Its view kept its old place in the
+  // history, which grew while away, and showed blank rows until scrolled back
+  // (the list can't fix it: a popup closes, timers and all, once the pane
+  // takes focus). So: to the end, once more when the view has its size, then
+  // the put-away labels go.
+  cameBack(cx, first) {
+    const p = this.me();
+    const k = p?.terminal && terminals().find((x) => x.address === p.terminal);
+    if (!k?.labels?.[`${PARKED}space`] || !k.labels["herdr.space"]) return;
+    run("terminal.scroll", { terminal: p.terminal, to: "bottom" });
+    if (first) { cx.timer.after(700, (cx) => this.cameBack(cx, false)); return; }
+    cx.spawn(async () => { await exec("hc", ["label", p.terminal, ...PARKED_KEYS.map((key) => `${PARKED}${key}=`)]); });
+  }
 
   me() {
     return panes().find((p) => p.pane === props()?.pane);
