@@ -5,7 +5,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { terminals, panes, run, theme, home, props, closeOverlay } from "herdr";
+import { terminals, panes, spaces, run, theme, home, props, closeOverlay } from "herdr";
 
 // Labels deligoez-pane writes before terminal.park: space, tab, near (a pane
 // beside it), name and cwd, all app ids.
@@ -55,7 +55,7 @@ export default class Parked extends View {
     const p = k.program;
     const pic = p?.icon ? (p.tint ? svg(p.icon).size(14).flex_none().text_color(t.muted) : image(p.icon).w(14).h(14).flex_none()) : svg("icons/shell.svg").size(14).flex_none().text_color(t.muted);
     const sure = this.stopping === k.address;
-    return h_flex().id(`parked-${k.address}`).px(9).py(6).gap(9).rounded(7).items_center().flex_none()
+    return h_flex().id(`parked-${k.address}`).h(44).px(9).gap(9).rounded(7).items_center().flex_none()
       .hover(s => s.bg(t.selected))
       .on_click(() => { this.close(); run("terminal.peek", { terminal: k.address }); })
       .child(pic)
@@ -74,10 +74,13 @@ export default class Parked extends View {
 
   render() {
     const t = theme();
-    const list = parkedIn(props()?.space);
-    return v_flex().id("parked").w_full().max_h(420).bg(t.popover).p(5).text_size(12.8)
+    // Opened without a space (`mod.open parked`): the shown one.
+    const list = parkedIn(props()?.space ?? spaces().find(s => s.active)?.id);
+    // The list scrolls inside the popup's height: it needs flex_1 under a full-size
+    // parent, else min_h(0) folds it to nothing (rows and the empty line both gone).
+    return v_flex().id("parked").size_full().min_h(0).bg(t.popover).p(5).text_size(12.8)
       .child(div().px(9).pt(4).pb(6).text_size(11).text_color(t.dim).child("Put away in this space, still running"))
-      .child(v_flex().id("parked-list").min_h(0).overflow_y_scrollbar()
+      .child(v_flex().id("parked-list").flex_1().min_h(0).overflow_y_scrollbar()
         .when(list.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child("Nothing put away")))
         .children(list.map(k => this.row(t, k))));
   }
