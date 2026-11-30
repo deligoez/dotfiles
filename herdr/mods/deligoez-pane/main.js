@@ -6,7 +6,14 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, layout } from "herdr";
+import { panes, spaces, props, run, exec, theme, home, layout } from "herdr";
+
+// Put away: the terminal keeps running without a pane, listed by the top bar's
+// put-away button (the `parked` mod), which brings it back. terminal.park drops
+// Herdr's own herdr.space and herdr.tab labels (else the terminal would show
+// again), so these say where it was: its space and tab, a pane beside it to
+// come back next to, and the name it had. App ids, `machine/` prefix and all.
+const PARKED = "deligoez.parked.";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -63,6 +70,22 @@ export default class Pane extends View {
       .child(svg(`mods/deligoez-pane/${icon}.svg`).size(14));
   }
 
+  // Label the terminal with where it was, then take its pane away. The label
+  // goes first: a parked terminal without it would be listed nowhere. The `hc`
+  // here is this computer's core, which reaches another machine's terminal by
+  // its `machine/` address.
+  park(p, cx) {
+    const space = spaces().find(s => s.tabs.some(t => t.id === p.tab));
+    const near = panes().find(q => q.tab === p.tab && q.pane !== p.pane);
+    const name = p.name || p.title || p.program?.name || "shell";
+    cx.spawn(async () => {
+      const r = await exec("hc", ["label", p.terminal,
+        `${PARKED}space=${space?.id ?? ""}`, `${PARKED}tab=${p.tab}`,
+        `${PARKED}near=${near?.pane ?? ""}`, `${PARKED}name=${name}`, `${PARKED}cwd=${p.cwd ?? ""}`]);
+      if (r.code === 0) run("terminal.park", { terminal: p.terminal });
+    });
+  }
+
   render(cx) {
     const t = theme();
     const p = this.me();
@@ -93,6 +116,11 @@ export default class Pane extends View {
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(this.hovered && Boolean(p.terminal), el => el.child(div()
+        .id(`ph-p-${pane}`).p(3).rounded(4).text_color(t.dim)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.park(p, cx); })
+        .child(svg("mods/deligoez-pane/park.svg").size(14))))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
