@@ -119,6 +119,7 @@ export default class Pane extends View {
       .when(this.hovered && Boolean(p.terminal), el => el.child(div()
         .id(`ph-p-${pane}`).p(3).rounded(4).text_color(t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Put away: hide this pane, the program keeps running")
         .on_click((_e, cx) => { cx.stop_propagation(); this.park(p, cx); })
         .child(svg("mods/deligoez-pane/park.svg").size(14))))
       .when(this.hovered, el => el
