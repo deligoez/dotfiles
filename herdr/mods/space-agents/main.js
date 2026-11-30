@@ -131,7 +131,9 @@ function foldedStatus(t, mine) {
   if (has("blocked")) return div().size(7).mx(3).flex_none().rounded(4).bg(t.blocked);
   if (has("working")) return agentStatus(t, "working");
   if (has("done")) return agentStatus(t, "done");
-  return div().flex_none();
+  // Nothing to show adds no child: an empty one still takes the row's gap and
+  // pushes the buttons after it off the right edge.
+  return null;
 }
 
 // The aside section, folded, speaks up only for what needs you: an agent waiting, or done.
@@ -764,7 +766,10 @@ export default class Spaces extends View {
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .when(back || (this.hot === w.id && !away), el => el.child(this.asideButton(w.id, back, t)))
-          .when(folded().includes(w.id), el => el.child(foldedStatus(t, this.agentsBySpace?.get(w.id) ?? [])))
+          .when(folded().includes(w.id), el => {
+            const status = foldedStatus(t, this.agentsBySpace?.get(w.id) ?? []);
+            return status ? el.child(status) : el;
+          })
           .when(Boolean(this.agentsBySpace?.get(w.id)?.length), el => el.child(this.foldButton(w.id, t))),
       );
   }
