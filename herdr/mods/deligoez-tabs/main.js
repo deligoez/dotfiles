@@ -222,7 +222,7 @@ export default class Tabs extends View {
       // Put-away terminals of this space, with their count; shown only while there are some.
       .when(parked.length > 0, el => el.child(h_flex().id("parked").h(26).px(8).gap(5).flex_none().items_center().rounded(6)
         .text_size(12).bg(t.chrome).text_color(t.muted).hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click(() => openOverlay({ mod: "parked", kind: "popup", width: 400, height: Math.min(430, 42 + parked.length * 46), props: { space: space.id } }))
+        .on_click(() => openOverlay({ mod: "parked", kind: "popup", width: 400, props: { space: space.id } }))
         .child(svg("mods/parked/parked.svg").size(14)).child(String(parked.length))))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
