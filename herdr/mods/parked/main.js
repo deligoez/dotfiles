@@ -76,12 +76,14 @@ export default class Parked extends View {
     const t = theme();
     // Opened without a space (`mod.open parked`): the shown one.
     const list = parkedIn(props()?.space ?? spaces().find(s => s.active)?.id);
-    // The list scrolls inside the popup's height: it needs flex_1 under a full-size
-    // parent, else min_h(0) folds it to nothing (rows and the empty line both gone).
-    return v_flex().id("parked").size_full().min_h(0).bg(t.popover).p(5).text_size(12.8)
+    // A popup is as tall as its content, so the list gets a height of its own
+    // (44 px a row, up to 8, then it scrolls): a flex_1 list there has none and
+    // folded to nothing, rows and the empty line both gone.
+    const tall = Math.min(8, Math.max(1, list.length)) * 44;
+    return v_flex().id("parked").w_full().bg(t.popover).p(5).text_size(12.8)
       .child(div().px(9).pt(4).pb(6).text_size(11).text_color(t.dim).child("Put away in this space, still running"))
-      .child(v_flex().id("parked-list").flex_1().min_h(0).overflow_y_scrollbar()
-        .when(list.length === 0, el => el.child(div().px(9).py(6).text_color(t.dim).child("Nothing put away")))
+      .child(v_flex().id("parked-list").h(tall).flex_none().overflow_y_scrollbar()
+        .when(list.length === 0, el => el.child(div().h(44).px(9).flex().items_center().text_color(t.dim).child("Nothing put away")))
         .children(list.map(k => this.row(t, k))));
   }
 }

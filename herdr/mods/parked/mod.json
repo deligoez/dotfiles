@@ -1,5 +1,5 @@
 {
   "place": "none",
   "title": "Put away",
-  "overlay": { "kind": "dialog", "width": 420, "height": 260 }
+  "overlay": { "kind": "popup", "width": 400 }
 }
