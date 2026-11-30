@@ -35,7 +35,7 @@ function iconOf(t, k) {
 // Two ways in: the list (popup, props { space }), or the bar over a peek of one
 // terminal (props { bar: true, terminal }), the top block of the window peek() opens.
 export default class Parked extends View {
-  init() { this.stopping = null; this.busy = false; }
+  init() { this.stopping = null; }
 
   close() { closeOverlay(props().overlay); }
 
@@ -54,27 +54,17 @@ export default class Parked extends View {
 
   // Back beside the pane it was next to, when that pane is still there: focus
   // it (its tab with it), then keep the terminal to its right. Else a new tab.
-  // Then its view goes to the end: reattached after a while away, it kept its
-  // old place in a history that had grown, and showed blank rows until
-  // scrolled back. This window stays until then (its timers end with it).
-  putBack(k, cx) {
-    if (this.busy) return;
-    this.busy = true;
+  // The new pane's header (deligoez-pane) then scrolls it to the end and
+  // clears the put-away labels: this window closes as focus moves, timers and all.
+  putBack(k) {
     const near = k.labels?.[`${PARKED}near`];
     const there = near && panes().find(p => p.pane === near);
+    this.close();
     if (there) {
       run("tab.select", { id: there.tab });
       run("pane.focus", { pane: there.pane });
       run("terminal.keep", { terminal: k.address, place: "right" });
     } else run("terminal.keep", { terminal: k.address, place: "tab" });
-    const t0 = Date.now();
-    const wait = (cx) => {
-      if (panes().some(p => p.terminal === k.address)) {
-        cx.timer.after(250, () => { run("terminal.scroll", { terminal: k.address, to: "bottom" }); this.close(); });
-      } else if (Date.now() - t0 > 3000) this.close();
-      else cx.timer.after(100, wait);
-    };
-    cx.timer.after(100, wait);
   }
 
   stop(k, cx) {
@@ -106,7 +96,7 @@ export default class Parked extends View {
         .child(div().truncate().text_color(t.foreground).child(name))
         .when(Boolean(live || where), el => el.child(div().truncate().text_size(11).text_color(t.dim).child([live, where].filter(Boolean).join(" · ")))))
       .child(this.action(t, `peek-${k.address}`, "Peek", () => this.peek(k)))
-      .child(this.action(t, `back-${k.address}`, "Put back", (cx) => this.putBack(k, cx)))
+      .child(this.action(t, `back-${k.address}`, "Put back", () => this.putBack(k)))
       .child(this.action(t, `stop-${k.address}`, sure ? "Stop it?" : "Stop", (cx) => this.stop(k, cx), true));
   }
 
@@ -121,7 +111,7 @@ export default class Parked extends View {
       .child(div().flex_none().text_color(t.dim).child(k?.state === "live" ? "put away, still running" : "ended"))
       .child(div().flex_1())
       .when(k?.state === "live", el => el
-        .child(this.action(t, "bar-back", "Put back", (cx) => this.putBack(k, cx)))
+        .child(this.action(t, "bar-back", "Put back", () => this.putBack(k)))
         .child(this.action(t, "bar-away", "Put away", () => this.close()))
         .child(this.action(t, "bar-stop", sure ? "Stop it?" : "Stop", (cx) => this.stop(k, cx), true)))
       .when(k?.state !== "live", el => el.child(this.action(t, "bar-close", "Close", () => this.close())));
