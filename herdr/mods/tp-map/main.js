@@ -84,12 +84,14 @@ const LIFT = "top";
 // all done counts as ready.
 const statusOf = (n, ready) => n.status ?? (n.state === "planned" ? (ready ? "ready" : "blocked") : n.state);
 
+// Green is done and nothing else; blue can start; amber is being worked on
+// (claimed, specced, in progress); red is held; grey can't move yet.
 function look(t, s) {
   return ({
-    ready: [t.ansi2, "can start"], blocked: [t.dim, "blocked"], held: [t.blocked, "held by a condition"],
+    ready: [t.ansi4, "can start"], blocked: [t.dim, "blocked"], held: [t.blocked, "held by a condition"],
     waiting: [t.dim, "milestone not open yet"], moot: [t.dim, "moot"],
-    claimed: [t.working, "claimed"], specced: [t.accent, "specced"], in_progress: [t.working, "in progress"],
-    done: [t.done, "done"],
+    claimed: [t.working, "claimed"], specced: [t.working, "specced"], in_progress: [t.working, "in progress"],
+    done: [t.ansi2, "done"],
   })[s] ?? [t.dim, s ?? "?"];
 }
 
