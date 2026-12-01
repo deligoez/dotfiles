@@ -249,6 +249,9 @@ export default class Map extends View {
         this.raw = raw;
         // The graph file may have changed: refetch the open epic's text, showing
         // the old one until the new one is in.
+        // An epic renamed or removed (`tp epic rename` keeps no history) is gone
+        // from the selection, so the detail panel doesn't keep its room open.
+        if (this.selected && !(this.data.nodes ?? []).some(n => n.id === this.selected)) this.selected = null;
         const old = this.epics, sel = this.selected;
         this.epics = new globalThis.Map();
         if (sel && old?.has(sel)) this.epics.set(sel, old.get(sel));
