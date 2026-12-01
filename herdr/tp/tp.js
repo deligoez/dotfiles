@@ -121,7 +121,8 @@ export function steps(tasks) {
   return Array.from(rows, r => r ?? []);
 }
 
-export const laneColor = (t, lane) => ({ done: t.done, wip: t.working, ready: t.ansi2, waiting: t.dim })[lane] ?? t.dim;
+// The same colours as the epics map: green done, blue can start, amber in progress, grey waiting.
+export const laneColor = (t, lane) => ({ done: t.ansi2, wip: t.working, ready: t.ansi4, waiting: t.dim })[lane] ?? t.dim;
 
 // One task as a card: a status stripe on the left, the title, the mono id and its status line.
 // opts.s scales it (a zoomed view); opts.view (a TpView) makes a click select it.
@@ -136,7 +137,7 @@ export function card(t, task, opts = {}) {
     .child(v_flex().flex_1().min_w(0).px(9 * s).py(7 * s).gap(3 * s)
       .child(h_flex().gap(6 * s).items_start()
         .child(div().flex_1().min_w(0).text_size(12.5 * s).text_color(task.lane === "done" ? t.muted : t.foreground).max_h(36 * s).overflow_hidden().child(task.title ?? task.id))
-        .when(task.lane === "done", el => el.child(div().flex_none().text_size(12 * s).text_color(t.done).child("✓"))))
+        .when(task.lane === "done", el => el.child(div().flex_none().text_size(12 * s).text_color(t.ansi2).child("✓"))))
       .child(div().text_size(10.5 * s).font_family(MONO).text_color(t.dim).truncate().child(task.id))
       .child(div().text_size(11 * s).text_color(task.lane === "wip" ? t.working : t.muted).truncate().child(task.line)));
 }
@@ -400,7 +401,7 @@ export class TpView extends View {
       .children(files.map(f => h_flex().id(`spec-${f.path}`).px(12).py(5).gap(8).items_center().cursor_pointer()
         .bg(f.path === this.spec ? t.selected : t.popover).hover(s => s.bg(t.hover))
         .on_click((_e, cx) => this.choose(f.path, cx))
-        .child(div().size(7).rounded(4).flex_none().bg(f.tasks?.wip ? t.working : f.tasks?.open ? t.ansi2 : t.done))
+        .child(div().size(7).rounded(4).flex_none().bg(f.tasks?.wip ? t.working : f.tasks?.open ? t.ansi4 : t.ansi2))
         .child(v_flex().min_w(0).flex_1()
           .child(div().truncate().text_size(12).text_color(t.foreground).child(f.title || f.path))
           .child(div().truncate().text_size(10.5).font_family(MONO).text_color(t.dim).child(f.path)))
