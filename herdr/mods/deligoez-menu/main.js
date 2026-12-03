@@ -1,3 +1,8 @@
+// Our copy of the shipped `menu` (see cloned_from in mod.json), opened by
+// space-agents for a space's right-click. Added: "Restart agents" on a space with
+// Claude agents. It only leaves { space, at } in shared `space-agents.restart`:
+// this popup closes at once, and space-agents, always running, does the work.
+//
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
@@ -5,7 +10,9 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, agents, setShared } from "herdr";
+
+const hasClaude = (space) => agents().some((a) => a.space === space && (/claude/i.test(a.app ?? "") || /claude/i.test(a.program?.name ?? "")));
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -66,6 +73,7 @@ function items(p, git) {
         ["Rename", "space.rename", { id: tg.id }],
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
+        ...(hasClaude(tg.id) ? [["Restart agents", "restart-agents", { space: tg.id }]] : []),
         ["Close", "space.close", { id: tg.id }],
       ];
     default:
@@ -81,7 +89,7 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : command === "restart-agents" ? "spinner" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -160,7 +168,8 @@ export default class Menu extends View {
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
+    if (it[1] === "restart-agents") setShared("space-agents.restart", { space: it[2].space, at: Date.now() });
+    else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
   }
 
