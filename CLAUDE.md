@@ -269,7 +269,8 @@ What we own today:
 | File | What it is |
 |---|---|
 | `herdr/layouts/deligoez.json` | `main` with one sidebar block (`space-agents`) instead of Spaces + Agents; `ui_font: "Inter"` (cask `font-inter`); settings picture `deligoez.svg` |
-| `herdr/mods/space-agents/` | Clone of the shipped `spaces` mod: each project lists its agents under it, folded/unfolded by a chevron (kept in shared state `space-agents.folded`); heading reads "Projects" |
+| `herdr/mods/space-agents/` | Clone of the shipped `spaces` mod: each project lists its agents under it, folded/unfolded by a chevron (kept in shared state `space-agents.folded`); heading reads "Projects". Runs a space's "Restart agents" (asked through shared `space-agents.restart`): each idle Claude quits with two Ctrl+D, and the `claude … --resume <id>` line it prints is typed back once the shell is in front; working or waiting agents are skipped |
+| `herdr/mods/deligoez-menu/` | Clone of the shipped `menu` mod, opened by `space-agents` for a space's right-click: adds "Restart agents" on a space with Claude agents. Only leaves the request; the popup closes at once, timers and all |
 | `herdr/mods/deligoez-tabs/` | Clone of the shipped `tabs` mod (top bar): a working agent's arc stands still instead of spinning |
 | `herdr/mods/deligoez-pane/` | Clone of the shipped `pane` mod (pane header): same still arc; a put-away button on terminal panes (labels `deligoez.parked.*`, then `terminal.park`) |
 | `herdr/mods/parked/` | Popup listing a space's put-away terminals (still running, no pane): peek, put back beside the pane it was next to (else as a tab), stop. Opened from `deligoez-tabs`' tray button, which shows the count and hides at zero. `terminal.park` drops `herdr.space`/`herdr.tab` and core keep, so the `deligoez.parked.*` labels are the only record of where it was |
