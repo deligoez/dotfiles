@@ -10,7 +10,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, agents, run, openOverlay, exec, hc, notify, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
 // Spaces whose agents are folded away, by id; kept in shared state so it survives restarts.
 const FOLDED = "space-agents.folded";
@@ -136,6 +136,71 @@ function foldedStatus(t, mine) {
   return null;
 }
 
+// Restarting a space's Claude agents, each in its own terminal and conversation:
+// two Ctrl+D quit Claude, which prints "Resume this session with:" and the
+// command (its flags kept); that command is typed back at the shell. Sent from a
+// mod, hc adds no <hc> tags (they come from a caller terminal). Works on any
+// machine: hc reads and types there by the terminal's address.
+const RESUME_HEAD = "Resume this session with:";
+// Shared key the space menu writes: { space, at }.
+const RESTART = "space-agents.restart";
+const isClaude = (a) => /claude/i.test(a.app ?? "") || /claude/i.test(a.program?.name ?? "");
+const pause = (s) => exec("sleep", [String(s)]).catch(() => null);
+const headsIn = (text) => text.split(RESUME_HEAD).length - 1;
+
+async function screen(addr) {
+  const r = await hc(["read", addr, "--json", "--lines", "200"]);
+  try { return JSON.parse(r.stdout).text ?? ""; } catch { return ""; }
+}
+
+// One agent: quit, read the resume line printed after the ones already there, type it.
+async function restartAgent(addr) {
+  const before = headsIn(await screen(addr));
+  await hc(["keys", addr, "ctrl+d"]);
+  await pause(0.4);
+  await hc(["keys", addr, "ctrl+d"]);
+  for (let i = 0; i < 30; i++) {
+    await pause(0.5);
+    const text = await screen(addr);
+    if (headsIn(text) <= before) continue;
+    const tail = text.slice(text.lastIndexOf(RESUME_HEAD) + RESUME_HEAD.length).replace(/\n/g, "");
+    const cmd = tail.match(/claude\b.*?--resume\s+[0-9a-f-]{36}/)?.[0];
+    if (!cmd) return "no resume line";
+    // Typed before the shell's prompt is up, the line is echoed and lost: wait
+    // for the shell in front and a still screen, then check Claude is in front.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!(await shellReady(addr))) return "the shell didn't come back";
+      const r = await hc(["send", addr, cmd]);
+      if (r.code !== 0) return "could not type the resume command";
+      for (let k = 0; k < 20; k++) {
+        await pause(0.5);
+        if (!(await atShell(addr))) return null;
+      }
+    }
+    return "Claude didn't start again";
+  }
+  return "didn't quit (a draft in its prompt?)";
+}
+
+// The terminal's own program (its shell) is the one in front.
+async function atShell(addr) {
+  const r = await hc(["get", addr, "--json"]);
+  try { const g = JSON.parse(r.stdout); return g.foreground?.pid === g.pid; } catch { return false; }
+}
+
+// The shell is in front and its prompt done drawing (two reads alike).
+async function shellReady(addr) {
+  let last = null;
+  for (let i = 0; i < 30; i++) {
+    await pause(0.4);
+    if (!(await atShell(addr))) { last = null; continue; }
+    const now = await screen(addr);
+    if (now === last) return true;
+    last = now;
+  }
+  return false;
+}
+
 // The aside section, folded, speaks up only for what needs you: an agent waiting, or done.
 function asideStatus(t, mine) {
   const has = (s) => mine.some((m) => m.a.status === s);
@@ -207,6 +272,7 @@ export default class Spaces extends View {
   }
 
   checkNew(cx) {
+    this.takeRestart(cx);
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
@@ -400,7 +466,8 @@ export default class Spaces extends View {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    // Our copy of the shipped menu: the same items plus "Restart agents".
+    openOverlay({ mod: "deligoez-menu", kind: "popup", width: 200, height: 300, props: { tab: "space", target: { id: w.id } } });
   }
 
   orderingDue(now) {
@@ -685,6 +752,44 @@ export default class Spaces extends View {
         cx.notify();
       })
       .child(svg(`mods/workspace-chrome/chevron-${shut ? "right" : "down"}.svg`).size(13));
+  }
+
+  // Restart the space's idle Claude agents, one after another. A working agent,
+  // or one waiting on you, is left alone and named in the closing note.
+  async restartAgents(w, cx) {
+    const mine = (this.agentsBySpace?.get(w.id) ?? []).filter(({ a }) => isClaude(a));
+    const skipped = [], failed = [];
+    let done = 0;
+    for (const { a, label } of mine) {
+      if (a.status === "working" || a.status === "blocked") { skipped.push(label); continue; }
+      const why = await restartAgent(a.address);
+      if (why) failed.push(`${label}: ${why}`); else done++;
+    }
+    this.restarting = null;
+    cx.notify();
+    const lines = [
+      skipped.length ? `Busy, skipped: ${skipped.join(", ")}` : null,
+      ...failed,
+    ].filter(Boolean);
+    notify({
+      title: `${w.name}: ${done} of ${mine.length} agent${mine.length === 1 ? "" : "s"} restarted`,
+      body: lines.join("\n") || undefined,
+      level: failed.length ? "warning" : "success",
+    });
+  }
+
+  // The space menu's "Restart agents" (deligoez-menu) leaves a request in shared
+  // state: the menu closes at once, and its tasks with it, so this mod, always
+  // running, does the work. One request is taken once, by its time.
+  takeRestart(cx) {
+    const req = shared(RESTART);
+    if (!req?.space || !req.at || req.at === this.restartTaken) return;
+    this.restartTaken = req.at;
+    if (this.restarting || Date.now() - req.at > 10000) return;
+    const w = spaces().find((s) => s.id === req.space);
+    if (!w) return;
+    this.restarting = w.id;
+    cx.spawn((cx) => this.restartAgents(w, cx));
   }
 
   // Shown while the pointer is on a space row, and always on one put aside (to bring it back).
